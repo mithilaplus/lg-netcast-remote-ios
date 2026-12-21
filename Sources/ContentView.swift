@@ -13,8 +13,8 @@ struct ContentView: View {
                     .tabItem { Label("Touchpad", systemImage: "hand.point.up.left") }
                 AppsView()
                     .tabItem { Label("Apps & YT", systemImage: "play.rectangle") }
-                ChannelsView()
-                    .tabItem { Label("Channels", systemImage: "antenna.radiowaves.left.and.right") }
+                WebCastView()
+                    .tabItem { Label("Web Cast", systemImage: "safari") }
                 SettingsTabView(showPair: $showPair)
                     .tabItem { Label("TV Setup", systemImage: "gearshape.fill") }
             }
