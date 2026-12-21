@@ -5,12 +5,12 @@ final class DLNACaster: ObservableObject {
     @Published var isCasting = false
     @Published var statusText = ""
 
-    private let dlnaPort = 1611
+    private var cachedControlURL: URL?
     private let session: URLSession
 
     init() {
         let cfg = URLSessionConfiguration.default
-        cfg.timeoutIntervalForRequest = 6.0
+        cfg.timeoutIntervalForRequest = 8.0
         self.session = URLSession(configuration: cfg)
     }
 
@@ -22,21 +22,83 @@ final class DLNACaster: ObservableObject {
             .replacingOccurrences(of: "'", with: "&apos;")
     }
 
-    private func resolveAVTransportControlURL(tvIP: String) async -> URL? {
-        guard let descURL = URL(string: "http://\(tvIP):\(dlnaPort)/") else { return nil }
+    private func discoverLocationURL(tvIP: String) async -> URL? {
+        await Task.detached(priority: .userInitiated) {
+            let sock = Darwin.socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
+            guard sock >= 0 else { return nil }
+            defer { Darwin.close(sock) }
+
+            var tv = timeval(tv_sec: 2, tv_usec: 0)
+            setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+
+            var addr = sockaddr_in()
+            addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            addr.sin_family = sa_family_t(AF_INET)
+            addr.sin_port = in_port_t(1900).bigEndian
+            addr.sin_addr.s_addr = inet_addr("239.255.255.250")
+
+            let msg = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n"
+            _ = msg.withCString { ptr in
+                withUnsafePointer(to: &addr) {
+                    $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
+                        Darwin.sendto(sock, ptr, strlen(ptr), 0, sa, socklen_t(MemoryLayout<sockaddr_in>.size))
+                    }
+                }
+            }
+
+            var buf = [UInt8](repeating: 0, count: 4096)
+            var sender = sockaddr_in()
+            var senderLen = socklen_t(MemoryLayout<sockaddr_in>.size)
+            let deadline = Date().addingTimeInterval(2.2)
+
+            while Date() < deadline {
+                let n = withUnsafeMutablePointer(to: &sender) {
+                    $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
+                        Darwin.recvfrom(sock, &buf, buf.count, 0, sa, &senderLen)
+                    }
+                }
+                if n <= 0 { break }
+                let ip = String(cString: inet_ntoa(sender.sin_addr))
+                if ip != tvIP { continue }
+                let str = String(bytes: buf[0..<n], encoding: .utf8) ?? ""
+                for line in str.components(separatedBy: "\r\n") {
+                    if line.lowercased().hasPrefix("location:") {
+                        let loc = line.split(separator: ":", maxSplits: 1).last?.trimmingCharacters(in: .whitespaces) ?? ""
+                        if let u = URL(string: loc) { return u }
+                    }
+                }
+            }
+            return nil
+        }.value
+    }
+
+    private func resolveAVTransportControlURL(tvIP: String, forceRefresh: Bool = false) async -> URL? {
+        if !forceRefresh, let cached = cachedControlURL, cached.host == tvIP {
+            return cached
+        }
+        guard let descURL = await discoverLocationURL(tvIP: tvIP) else {
+            return nil
+        }
         if let (data, resp) = try? await session.data(from: descURL),
            (resp as? HTTPURLResponse)?.statusCode == 200,
-           let xml = String(data: data, encoding: .utf8) {
-            if let range = xml.range(of: "AVTransport"),
-               let ctrlStart = xml.range(of: "<controlURL>", range: range.upperBound..<xml.endIndex),
-               let ctrlEnd = xml.range(of: "</controlURL>", range: ctrlStart.upperBound..<xml.endIndex) {
-                let path = String(xml[ctrlStart.upperBound..<ctrlEnd.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
-                if path.hasPrefix("http") { return URL(string: path) }
-                let normalized = path.hasPrefix("/") ? path : "/\(path)"
-                return URL(string: "http://\(tvIP):\(dlnaPort)\(normalized)")
+           let xml = String(data: data, encoding: .utf8),
+           let range = xml.range(of: "AVTransport"),
+           let ctrlStart = xml.range(of: "<controlURL>", range: range.upperBound..<xml.endIndex),
+           let ctrlEnd = xml.range(of: "</controlURL>", range: ctrlStart.upperBound..<xml.endIndex) {
+            let path = String(xml[ctrlStart.upperBound..<ctrlEnd.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if path.hasPrefix("http"), let full = URL(string: path) {
+                cachedControlURL = full
+                return full
+            }
+            let normalized = path.hasPrefix("/") ? path : "/\(path)"
+            var comps = URLComponents(url: descURL, resolvingAgainstBaseURL: false)
+            comps?.path = normalized
+            if let resolved = comps?.url {
+                cachedControlURL = resolved
+                return resolved
             }
         }
-        return URL(string: "http://\(tvIP):\(dlnaPort)/AVTransport/9fe602cb-1da4-1a86-8782-ee9b63de9a23/control.xml")
+        return nil
     }
 
     private func soapRequest(controlURL: URL, action: String, bodyInner: String) async -> (Int, String) {
@@ -68,8 +130,10 @@ final class DLNACaster: ObservableObject {
 
     func cast(videoURL: String, title: String = "Web Video", tvIP: String) async -> Bool {
         let cleanURL = videoURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleanURL.isEmpty, let controlURL = await resolveAVTransportControlURL(tvIP: tvIP) else {
-            statusText = "TV DLNA endpoint unreachable"
+        guard !cleanURL.isEmpty else { return false }
+        statusText = "Finding TV DLNA..."
+        guard let controlURL = await resolveAVTransportControlURL(tvIP: tvIP, forceRefresh: true) else {
+            statusText = "TV DLNA not found (is TV ON?)"
             return false
         }
 
@@ -92,7 +156,7 @@ final class DLNACaster: ObservableObject {
         """
         let (setCode, _) = await soapRequest(controlURL: controlURL, action: "SetAVTransportURI", bodyInner: setBody)
         guard setCode == 200 else {
-            statusText = "TV rejected stream (HTTP \(setCode))"
+            statusText = "TV rejected URI (HTTP \(setCode))"
             isCasting = false
             return false
         }
@@ -107,7 +171,7 @@ final class DLNACaster: ObservableObject {
             statusText = "Playing on TV"
             return true
         } else {
-            statusText = "Play failed (HTTP \(playCode))"
+            statusText = "TV cannot play HTTPS/HLS directly (HTTP \(playCode))"
             isCasting = false
             return false
         }
