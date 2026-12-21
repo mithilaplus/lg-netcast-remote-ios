@@ -12,18 +12,18 @@ struct RemoteView: View {
     ]
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 14) {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 12) {
                 // Top Row
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     CircleButton(systemImage: "power", tint: .pink) { client.sendKey(.power) }
                     PillButton(title: "Input") { client.sendKey(.input) }
                     PillButton(title: "123") { showNumpad = true }
                     CircleButton(systemImage: "speaker.slash.fill", tint: .primary) { client.sendKey(.mute) }
                 }
 
-                // Core Rockers + D-Pad
-                HStack(spacing: 14) {
+                // Core Rockers + D-Pad (sized for iPhone 12 Pro 390pt width)
+                HStack(spacing: 12) {
                     RockerView(
                         topLabel: "+",
                         centerLabel: client.volumeInfo.map { "VOL \($0.level)" } ?? "VOL",
@@ -48,10 +48,10 @@ struct RemoteView: View {
                         onBottom: { client.sendKey(.chDown) }
                     )
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, 2)
 
                 // Navigation Row
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     PillButton(title: "Back") { client.sendKey(.back) }
                     PillButton(title: "Home", accent: true) { client.sendKey(.home) }
                     PillButton(title: "Exit") { client.sendKey(.exit) }
@@ -66,7 +66,7 @@ struct RemoteView: View {
                     MediaButton(systemImage: "stop.fill") { client.sendKey(.stop) }
                     MediaButton(systemImage: "forward.fill") { client.sendKey(.ff) }
                 }
-                .padding(10)
+                .padding(8)
                 .background(Color(white: 0.10))
                 .cornerRadius(16)
 
@@ -90,7 +90,7 @@ struct RemoteView: View {
                             } label: {
                                 Text(label)
                                     .font(.caption.weight(.semibold))
-                                    .frame(maxWidth: .infinity, minHeight: 40)
+                                    .frame(maxWidth: .infinity, minHeight: 38)
                                     .background(Color(white: 0.14))
                                     .foregroundColor(.white)
                                     .cornerRadius(10)
@@ -102,7 +102,8 @@ struct RemoteView: View {
                 .background(Color(white: 0.10))
                 .cornerRadius(16)
             }
-            .padding()
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
         }
         .sheet(isPresented: $showNumpad) {
             NumpadSheet()
@@ -220,38 +221,38 @@ private struct DPadView: View {
         ZStack {
             Circle()
                 .fill(Color(white: 0.12))
-                .frame(width: 192, height: 192)
+                .frame(width: 178, height: 178)
                 .overlay(Circle().stroke(Color.white.opacity(0.08), lineWidth: 1))
 
             VStack {
                 Button(action: onUp) {
-                    Image(systemName: "chevron.up").font(.title3.bold()).frame(width: 56, height: 48)
+                    Image(systemName: "chevron.up").font(.title3.bold()).frame(width: 52, height: 44)
                 }
                 Spacer()
                 Button(action: onDown) {
-                    Image(systemName: "chevron.down").font(.title3.bold()).frame(width: 56, height: 48)
+                    Image(systemName: "chevron.down").font(.title3.bold()).frame(width: 52, height: 44)
                 }
             }
-            .frame(height: 184)
+            .frame(height: 170)
             .foregroundColor(.white)
 
             HStack {
                 Button(action: onLeft) {
-                    Image(systemName: "chevron.left").font(.title3.bold()).frame(width: 48, height: 56)
+                    Image(systemName: "chevron.left").font(.title3.bold()).frame(width: 44, height: 52)
                 }
                 Spacer()
                 Button(action: onRight) {
-                    Image(systemName: "chevron.right").font(.title3.bold()).frame(width: 48, height: 56)
+                    Image(systemName: "chevron.right").font(.title3.bold()).frame(width: 44, height: 52)
                 }
             }
-            .frame(width: 184)
+            .frame(width: 170)
             .foregroundColor(.white)
 
             Button(action: onOK) {
                 Text("OK")
                     .font(.headline.bold())
                     .foregroundColor(.white)
-                    .frame(width: 74, height: 74)
+                    .frame(width: 68, height: 68)
                     .background(Color(white: 0.20))
                     .clipShape(Circle())
                     .overlay(Circle().stroke(Color.white.opacity(0.15), lineWidth: 1))
