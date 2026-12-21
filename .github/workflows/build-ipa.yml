@@ -24,6 +24,7 @@ jobs:
             -scheme LGNetCastRemote \
             -configuration Release \
             -sdk iphoneos \
+            -destination "generic/platform=iOS" \
             -archivePath build/LGNetCastRemote.xcarchive \
             archive \
             CODE_SIGNING_ALLOWED=NO \

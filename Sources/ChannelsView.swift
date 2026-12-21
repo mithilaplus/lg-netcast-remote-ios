@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct ChannelsView: View {
     @EnvironmentObject var client: NetCastClient

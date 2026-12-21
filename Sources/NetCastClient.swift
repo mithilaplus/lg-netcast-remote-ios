@@ -138,7 +138,7 @@ final class NetCastClient: ObservableObject {
             return (0, Data())
         }
         do {
-            let (data, resp) = try await session.data(for: url)
+            let (data, resp) = try await session.data(from: url)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             if code == 401 && retryAuth && !pairingKey.isEmpty {
                 if await ensureSession() {
