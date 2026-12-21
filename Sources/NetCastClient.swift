@@ -165,6 +165,23 @@ final class NetCastClient: ObservableObject {
         }
     }
 
+    func runScreenOffMacro() {
+        haptic(.medium)
+        Task {
+            _ = await roapCommand("<name>HandleKeyInput</name><value>\(ROAPKey.qMenu.rawValue)</value>")
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            for _ in 0..<4 {
+                _ = await roapCommand("<name>HandleKeyInput</name><value>\(ROAPKey.down.rawValue)</value>")
+                try? await Task.sleep(nanoseconds: 160_000_000)
+            }
+            for _ in 0..<2 {
+                _ = await roapCommand("<name>HandleKeyInput</name><value>\(ROAPKey.right.rawValue)</value>")
+                try? await Task.sleep(nanoseconds: 160_000_000)
+            }
+            showToast("Screen Off in 3s...")
+        }
+    }
+
     func sendTouchMove(dx: Int, dy: Int) {
         Task {
             await roapCommand("<name>HandleTouchMove</name><x>\(dx)</x><y>\(dy)</y>")

@@ -7,8 +7,8 @@ struct RemoteView: View {
     private let shortcuts: [(String, ROAPKey)] = [
         ("Info", .info), ("Guide", .epg), ("Settings", .menu),
         ("Aspect", .aspect), ("Subtitles", .subtitle), ("Audio", .audio),
-        ("3D Mode", .mode3D), ("AV Mode", .avMode), ("Energy", .energy),
-        ("Prev CH", .prevCh), ("Favorites", .fav), ("Simplink", .simplink),
+        ("AV Mode", .avMode), ("Energy", .energy), ("Prev CH", .prevCh),
+        ("Favorites", .fav), ("Simplink", .simplink),
     ]
 
     var body: some View {
@@ -84,6 +84,16 @@ struct RemoteView: View {
                         .font(.caption.bold())
                         .foregroundColor(.secondary)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                        Button {
+                            client.runScreenOffMacro()
+                        } label: {
+                            Text("🌙 Screen Off")
+                                .font(.caption.weight(.semibold))
+                                .frame(maxWidth: .infinity, minHeight: 38)
+                                .background(Color.indigo.opacity(0.32))
+                                .foregroundColor(.white)
+                                .cornerRadius(10)
+                        }
                         ForEach(shortcuts, id: \.0) { label, key in
                             Button {
                                 client.sendKey(key)
